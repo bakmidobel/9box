@@ -1,0 +1,987 @@
+import { useState, useEffect, useRef, useCallback } from "react";
+
+// ─── Platform Registry ──────────────────────────────────────────────
+const PLATFORMS = {
+  talentics: {
+    id: "talentics",
+    name: "Talentics",
+    logo: "🔷",
+    color: "#3b82f6",
+    bg: "#0c1a2e",
+    endpoint: "api.talentics.app/v2/assessments",
+    recordCount: () => 18 + Math.floor(Math.random() * 12),
+  },
+  shl: {
+    id: "shl",
+    name: "SHL",
+    logo: "🟦",
+    color: "#06b6d4",
+    bg: "#071d23",
+    endpoint: "api.shl.com/v3/talent-data",
+    recordCount: () => 22 + Math.floor(Math.random() * 8),
+  },
+  peepl: {
+    id: "peepl",
+    name: "Peepl",
+    logo: "🟣",
+    color: "#a855f7",
+    bg: "#150d22",
+    endpoint: "api.peepl.io/assessments/export",
+    recordCount: () => 15 + Math.floor(Math.random() * 10),
+  },
+  kpisoft: {
+    id: "kpisoft",
+    name: "KPISoft",
+    logo: "📊",
+    color: "#f59e0b",
+    bg: "#1c1200",
+    endpoint: "api.kpisoft.com/performance/scores",
+    recordCount: () => 30 + Math.floor(Math.random() * 10),
+  },
+  mekari: {
+    id: "mekari",
+    name: "Mekari Talenta",
+    logo: "🟠",
+    color: "#f97316",
+    bg: "#1c0d00",
+    endpoint: "api.mekari.com/talenta/kpi-scores",
+    recordCount: () => 25 + Math.floor(Math.random() * 15),
+  },
+  barrett: {
+    id: "barrett",
+    name: "Barrett Values",
+    logo: "🔴",
+    color: "#ef4444",
+    bg: "#1a0808",
+    endpoint: "api.barrettvalues.com/culture/results",
+    recordCount: () => 20 + Math.floor(Math.random() * 10),
+  },
+  gallup: {
+    id: "gallup",
+    name: "Gallup",
+    logo: "🔵",
+    color: "#0ea5e9",
+    bg: "#071523",
+    endpoint: "api.gallup.com/q12/results",
+    recordCount: () => 28 + Math.floor(Math.random() * 12),
+  },
+  kornferry: {
+    id: "kornferry",
+    name: "Korn Ferry",
+    logo: "⬛",
+    color: "#6b7280",
+    bg: "#111318",
+    endpoint: "api.kornferry.com/listen/scores",
+    recordCount: () => 22 + Math.floor(Math.random() * 8),
+  },
+};
+
+const AXIS_OPTIONS = [
+  {
+    id: "potential", label: "Potensi", icon: "🚀", color: "#60a5fa",
+    platforms: ["talentics", "shl", "peepl"],
+    description: "Leadership readiness & growth capacity",
+  },
+  {
+    id: "kompetensi", label: "Kompetensi", icon: "🎯", color: "#34d399",
+    platforms: ["talentics", "shl", "peepl"],
+    description: "Role-based competency assessment",
+  },
+  {
+    id: "performance", label: "Performance", icon: "📈", color: "#fbbf24",
+    platforms: ["kpisoft", "mekari"],
+    description: "KPI achievement & output quality",
+  },
+  {
+    id: "culture_fit", label: "Culture Fit", icon: "🤝", color: "#f472b6",
+    platforms: ["barrett", "gallup"],
+    description: "Values alignment & cultural compatibility",
+  },
+  {
+    id: "engagement", label: "Engagement", icon: "💡", color: "#a78bfa",
+    platforms: ["gallup", "kornferry"],
+    description: "Employee engagement & discretionary effort",
+  },
+  {
+    id: "cognitive", label: "Cognitive", icon: "🧠", color: "#38bdf8",
+    platforms: ["talentics", "shl"],
+    description: "Reasoning ability & learning agility",
+  },
+];
+
+const INDO_NAMES = [
+  "Budi Santoso","Dewi Rahayu","Andi Pratama","Siti Nurhaliza","Reza Firmansyah",
+  "Putri Amelia","Fajar Kurniawan","Indah Permata","Wahyu Setiawan","Nadia Kusuma",
+  "Rizky Hidayat","Ayu Lestari","Dimas Prasetyo","Maya Sari","Hendra Wijaya",
+  "Fitri Handayani","Agus Susanto","Rina Marlina","Bagas Aditya","Yunita Hapsari",
+  "Irfan Maulana","Citra Dewi","Fandi Ahmad","Laila Nur","Teguh Wibowo",
+  "Sari Anggraeni","Kevin Aldi","Tiara Putri","Rudi Hartono","Mega Wulandari",
+];
+
+function generateEmployees(axisXId, axisYId, platformX, platformY) {
+  const count = Math.max(
+    PLATFORMS[platformX]?.recordCount() || 20,
+    PLATFORMS[platformY]?.recordCount() || 20
+  );
+  const n = Math.min(count, 28);
+  return INDO_NAMES.slice(0, n).map((name, i) => ({
+    id: i,
+    name,
+    dept: ["Sales","Engineering","Marketing","Operations","HR","Finance"][i % 6],
+    [axisXId]: Math.round(20 + Math.random() * 80),
+    [axisYId]: Math.round(20 + Math.random() * 80),
+    sourceX: platformX,
+    sourceY: platformY,
+  }));
+}
+
+function getLevel(score, divisions) {
+  if (divisions === 2) return score >= 50 ? 1 : 0;
+  if (score < 34) return 0;
+  if (score < 67) return 1;
+  return 2;
+}
+
+const CELL_META_9 = {
+  "2-0":{ label:"Question Mark", accent:"#60a5fa", bg:"#0a1628" },
+  "2-1":{ label:"Rising Star",   accent:"#34d399", bg:"#0a1e16" },
+  "2-2":{ label:"Star ⭐",        accent:"#fbbf24", bg:"#1a1400" },
+  "1-0":{ label:"Under Performer",accent:"#ef4444", bg:"#1a0808" },
+  "1-1":{ label:"Core Player",   accent:"#94a3b8", bg:"#0d1117" },
+  "1-2":{ label:"High Potential",accent:"#4ade80", bg:"#0a1e10" },
+  "0-0":{ label:"Poor Fit",      accent:"#ef444470",bg:"#140606" },
+  "0-1":{ label:"Needs Dev",     accent:"#f59e0b", bg:"#150f00" },
+  "0-2":{ label:"Solid Performer",accent:"#a3e635",bg:"#0e1a06" },
+};
+const CELL_META_4 = {
+  "1-0":{ label:"Question Mark", accent:"#60a5fa", bg:"#0a1628" },
+  "1-1":{ label:"Star ⭐",        accent:"#fbbf24", bg:"#1a1400" },
+  "0-0":{ label:"Needs Dev",     accent:"#ef4444", bg:"#1a0808" },
+  "0-1":{ label:"Solid Performer",accent:"#4ade80",bg:"#0a1e10" },
+};
+
+const EMPLOYEE_COLORS = [
+  "#38bdf8","#4ade80","#fbbf24","#f472b6","#a78bfa",
+  "#34d399","#fb923c","#e879f9","#60a5fa","#facc15",
+  "#f87171","#2dd4bf","#c084fc","#86efac","#fdba74",
+];
+
+// ─── Animations (injected once) ──────────────────────────────────────
+const CSS = `
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Sora:wght@400;600;700;800&display=swap');
+@keyframes pulse-ring { 0%{transform:scale(1);opacity:0.8} 100%{transform:scale(2);opacity:0} }
+@keyframes spin { to{transform:rotate(360deg)} }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+@keyframes flow { 0%{stroke-dashoffset:40} 100%{stroke-dashoffset:0} }
+@keyframes fadeUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+@keyframes ping { 0%{transform:scale(1);opacity:1} 75%,100%{transform:scale(1.8);opacity:0} }
+@keyframes shimmer { 0%{background-position:-200% 0} 100%{background-position:200% 0} }
+@keyframes popIn { 0%{transform:scale(0.5);opacity:0} 80%{transform:scale(1.1)} 100%{transform:scale(1);opacity:1} }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #060a10; }
+`;
+
+// ─── Main App ─────────────────────────────────────────────────────────
+export default function NineBoxV2() {
+  const [step, setStep] = useState(1);
+  const [boxType, setBoxType] = useState(null);
+  const [axisX, setAxisX] = useState(null);
+  const [axisY, setAxisY] = useState(null);
+  const [platformX, setPlatformX] = useState(null);
+  const [platformY, setPlatformY] = useState(null);
+  const [connState, setConnState] = useState({ x: "idle", y: "idle" }); // idle|connecting|syncing|done
+  const [logs, setLogs] = useState([]);
+  const [employees, setEmployees] = useState([]);
+  const [selectedEmp, setSelectedEmp] = useState(null);
+  const [hoveredCell, setHoveredCell] = useState(null);
+  const logRef = useRef();
+
+  useEffect(() => {
+    const s = document.createElement("style");
+    s.textContent = CSS;
+    document.head.appendChild(s);
+    return () => document.head.removeChild(s);
+  }, []);
+
+  const addLog = useCallback((msg, type = "info") => {
+    setLogs(prev => [...prev.slice(-40), { msg, type, t: Date.now() }]);
+  }, []);
+
+  useEffect(() => {
+    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [logs]);
+
+  const runConnection = useCallback(async () => {
+    setStep(4);
+    setLogs([]);
+    const px = PLATFORMS[platformX];
+    const py = PLATFORMS[platformY];
+
+    const delay = (ms) => new Promise(r => setTimeout(r, ms));
+
+    addLog(`[SYS] Initiating TalentMatrix v2.0 integration hub...`, "sys");
+    await delay(400);
+    addLog(`[SYS] OAuth 2.0 token refresh for ${px.name}...`, "info");
+    setConnState(s => ({ ...s, x: "connecting" }));
+    await delay(600);
+    addLog(`[AUTH] ✓ Bearer token acquired — scope: read:assessments`, "success");
+    await delay(300);
+    addLog(`[REQ]  GET https://${px.endpoint}`, "req");
+    await delay(500);
+    addLog(`[RES]  200 OK — Content-Type: application/json`, "success");
+    addLog(`[DATA] Deserializing payload...`, "info");
+    await delay(400);
+    const countX = px.recordCount();
+    addLog(`[DATA] ${countX} employee records found`, "success");
+    setConnState(s => ({ ...s, x: "syncing" }));
+    await delay(300);
+    addLog(`[SYN]  Mapping ${px.name} schema → TalentMatrix fields`, "info");
+    await delay(400);
+    addLog(`[SYN]  Field resolved: "${axisX.id}" ← score_normalized`, "success");
+    await delay(300);
+    setConnState(s => ({ ...s, x: "done" }));
+
+    addLog(``, "spacer");
+    addLog(`[SYS] OAuth 2.0 token refresh for ${py.name}...`, "info");
+    setConnState(s => ({ ...s, y: "connecting" }));
+    await delay(500);
+    addLog(`[AUTH] ✓ Bearer token acquired — scope: read:results`, "success");
+    await delay(300);
+    addLog(`[REQ]  GET https://${py.endpoint}`, "req");
+    await delay(600);
+    addLog(`[RES]  200 OK — Content-Type: application/json`, "success");
+    await delay(300);
+    const countY = py.recordCount();
+    addLog(`[DATA] ${countY} employee records found`, "success");
+    setConnState(s => ({ ...s, y: "syncing" }));
+    await delay(400);
+    addLog(`[SYN]  Mapping ${py.name} schema → TalentMatrix fields`, "info");
+    await delay(300);
+    addLog(`[SYN]  Field resolved: "${axisY.id}" ← score_normalized`, "success");
+    await delay(300);
+    setConnState(s => ({ ...s, y: "done" }));
+
+    addLog(``, "spacer");
+    addLog(`[JOIN] Cross-referencing employee IDs by NIP/email...`, "info");
+    await delay(700);
+    const merged = generateEmployees(axisX.id, axisY.id, platformX, platformY);
+    addLog(`[JOIN] ${merged.length} records matched & merged ✓`, "success");
+    await delay(300);
+    addLog(`[MAT]  Computing matrix positions...`, "info");
+    await delay(400);
+    addLog(`[MAT]  ${boxType}-box grid populated — render ready ✓`, "success");
+    await delay(300);
+    setEmployees(merged);
+    setStep(5);
+  }, [axisX, axisY, platformX, platformY, boxType, addLog]);
+
+  const divisions = boxType === 4 ? 2 : 3;
+  const cellMeta = boxType === 4 ? CELL_META_4 : CELL_META_9;
+  const xLabels = divisions === 2 ? ["Low","High"] : ["Low","Medium","High"];
+  const yLabels = divisions === 2 ? ["Low","High"] : ["Low","Medium","High"];
+
+  const mappedEmps = employees.map((e, i) => ({
+    ...e,
+    xLevel: getLevel(e[axisX?.id] || 50, divisions),
+    yLevel: getLevel(e[axisY?.id] || 50, divisions),
+    color: EMPLOYEE_COLORS[i % EMPLOYEE_COLORS.length],
+  }));
+
+  const cellEmps = (xi, yi) => mappedEmps.filter(e => e.xLevel === xi && e.yLevel === yi);
+
+  const T = { fontFamily: "'Sora', sans-serif" };
+  const MONO = { fontFamily: "'IBM Plex Mono', monospace" };
+
+  return (
+    <div style={{ ...T, minHeight: "100vh", background: "#060a10", color: "#cbd5e1" }}>
+
+      {/* Background grid */}
+      <div style={{
+        position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none",
+        backgroundImage: "linear-gradient(#0f1923 1px, transparent 1px), linear-gradient(90deg, #0f1923 1px, transparent 1px)",
+        backgroundSize: "40px 40px",
+        opacity: 0.5,
+      }} />
+
+      {/* Header */}
+      <header style={{
+        position: "relative", zIndex: 10,
+        borderBottom: "1px solid #1e2d3d",
+        background: "rgba(6,10,16,0.95)",
+        backdropFilter: "blur(12px)",
+        padding: "14px 28px",
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{
+            width: 36, height: 36, borderRadius: 10,
+            background: "linear-gradient(135deg, #0ea5e9, #6366f1)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: 18, boxShadow: "0 0 20px #0ea5e960",
+          }}>⊞</div>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 15, letterSpacing: "-0.5px", color: "#f0f6ff" }}>
+              Talent<span style={{ color: "#38bdf8" }}>Matrix</span>
+              <span style={{
+                marginLeft: 8, fontSize: 9, padding: "2px 6px",
+                borderRadius: 4, background: "#0ea5e920", color: "#38bdf8",
+                border: "1px solid #0ea5e940", fontWeight: 600, letterSpacing: "1px",
+                verticalAlign: "middle",
+              }}>v2 · API EDITION</span>
+            </div>
+            <div style={{ fontSize: 10, color: "#334155", ...MONO }}>integration hub · live data sync</div>
+          </div>
+        </div>
+
+        {/* Step tracker */}
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          {["Box Type","Axis X","Axis Y","Connecting","Matrix"].map((l, i) => {
+            const s = i + 1;
+            const done = step > s, active = step === s;
+            return (
+              <div key={s} style={{ display: "flex", alignItems: "center" }}>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
+                  <div style={{
+                    width: 24, height: 24, borderRadius: "50%",
+                    background: done ? "#0ea5e9" : active ? "#0c2a3a" : "#0d1520",
+                    border: `1.5px solid ${done ? "#0ea5e9" : active ? "#38bdf8" : "#1e2d3d"}`,
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    fontSize: 10, fontWeight: 700,
+                    color: done ? "#fff" : active ? "#38bdf8" : "#334155",
+                    boxShadow: active ? "0 0 10px #38bdf840" : "none",
+                    transition: "all 0.3s",
+                  }}>{done ? "✓" : s}</div>
+                  <span style={{
+                    fontSize: 8, color: active ? "#38bdf8" : done ? "#0ea5e9" : "#334155",
+                    fontWeight: active ? 700 : 400, whiteSpace: "nowrap",
+                  }}>{l}</span>
+                </div>
+                {i < 4 && <div style={{
+                  width: 24, height: 1.5, margin: "0 2px", marginBottom: 14,
+                  background: step > s ? "#0ea5e9" : "#1e2d3d", transition: "background 0.4s",
+                }} />}
+              </div>
+            );
+          })}
+        </div>
+        <div style={{ width: 160 }} />
+      </header>
+
+      <main style={{ position: "relative", zIndex: 1, maxWidth: 960, margin: "0 auto", padding: "40px 24px" }}>
+
+        {/* ── STEP 1: Box Type ── */}
+        {step === 1 && (
+          <div style={{ animation: "fadeUp 0.4s ease" }}>
+            <div style={{ marginBottom: 36 }}>
+              <div style={{ ...MONO, fontSize: 11, color: "#38bdf8", letterSpacing: "2px", marginBottom: 8 }}>
+                STEP 01 / CONFIG
+              </div>
+              <h1 style={{ fontSize: 32, fontWeight: 800, color: "#f0f6ff", letterSpacing: "-1px", lineHeight: 1.1 }}>
+                Pilih Tipe Matrix
+              </h1>
+              <p style={{ color: "#475569", marginTop: 8, fontSize: 14 }}>
+                Tentukan granularitas segmentasi talenta Anda
+              </p>
+            </div>
+
+            <div style={{ display: "flex", gap: 20 }}>
+              {[
+                { type: 4, g: 2, title: "4-Box Matrix", sub: "Dua kuadran per sumbu", note: "Simple & decisive" },
+                { type: 9, g: 3, title: "9-Box Matrix", sub: "Tiga kuadran per sumbu", note: "Industry standard" },
+              ].map(({ type, g, title, sub, note }) => {
+                const sel = boxType === type;
+                return (
+                  <div key={type} onClick={() => setBoxType(type)} style={{
+                    flex: 1, padding: 28, borderRadius: 16, cursor: "pointer",
+                    border: `1.5px solid ${sel ? "#38bdf8" : "#1e2d3d"}`,
+                    background: sel ? "rgba(14,165,233,0.06)" : "#080e18",
+                    transition: "all 0.25s",
+                    transform: sel ? "scale(1.02)" : "scale(1)",
+                    boxShadow: sel ? "0 0 30px #0ea5e920" : "none",
+                  }}>
+                    <div style={{
+                      display: "grid", gridTemplateColumns: `repeat(${g}, 1fr)`,
+                      gap: 5, width: 84, margin: "0 auto 24px",
+                    }}>
+                      {Array.from({ length: g * g }).map((_, i) => {
+                        const isTop = i < g;
+                        const isRight = i % g === g - 1;
+                        return (
+                          <div key={i} style={{
+                            aspectRatio: "1", borderRadius: 6,
+                            background: isTop && isRight ? "#0ea5e9" :
+                              isTop ? "#0ea5e940" : isRight ? "#0ea5e920" : "#0f1923",
+                            border: `1px solid ${sel ? "#0ea5e930" : "#1e2d3d"}`,
+                            transition: "all 0.3s",
+                          }} />
+                        );
+                      })}
+                    </div>
+                    <div style={{ textAlign: "center" }}>
+                      <div style={{ fontWeight: 800, fontSize: 18, color: sel ? "#f0f6ff" : "#94a3b8", marginBottom: 4 }}>
+                        {title}
+                      </div>
+                      <div style={{ fontSize: 13, color: "#475569", marginBottom: 12 }}>{sub}</div>
+                      <div style={{
+                        display: "inline-block", fontSize: 11, padding: "3px 10px",
+                        borderRadius: 20, background: sel ? "#0ea5e920" : "#1e2d3d",
+                        color: sel ? "#38bdf8" : "#475569", fontWeight: 600,
+                        border: `1px solid ${sel ? "#0ea5e940" : "transparent"}`,
+                      }}>{note}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <NavBar
+              onNext={() => setStep(2)} canNext={!!boxType}
+              showBack={false}
+            />
+          </div>
+        )}
+
+        {/* ── STEP 2 & 3: Axis + Platform ── */}
+        {(step === 2 || step === 3) && (() => {
+          const isX = step === 2;
+          const current = isX ? axisX : axisY;
+          const setCurrent = isX ? setAxisX : setAxisY;
+          const currentPlatform = isX ? platformX : platformY;
+          const setCurrentPlatform = isX ? setPlatformX : setPlatformY;
+          const other = isX ? axisY : axisX;
+          const label = isX ? "X · Horizontal →" : "Y · Vertikal ↑";
+          const accentColor = isX ? "#38bdf8" : "#4ade80";
+
+          return (
+            <div style={{ animation: "fadeUp 0.4s ease" }} key={step}>
+              <div style={{ marginBottom: 32 }}>
+                <div style={{ ...MONO, fontSize: 11, color: accentColor, letterSpacing: "2px", marginBottom: 8 }}>
+                  STEP 0{step} / SUMBU {isX ? "X" : "Y"}
+                </div>
+                <h1 style={{ fontSize: 28, fontWeight: 800, color: "#f0f6ff", letterSpacing: "-0.8px" }}>
+                  Pilih Dimensi & Sumber Data
+                </h1>
+                <p style={{ color: "#475569", marginTop: 6, fontSize: 13 }}>
+                  Sumbu <b style={{ color: accentColor }}>{label}</b> — pilih dimensi lalu platform koneksinya
+                </p>
+              </div>
+
+              {/* Axis picker */}
+              <div style={{ marginBottom: 28 }}>
+                <div style={{ fontSize: 11, color: "#475569", fontWeight: 600, letterSpacing: "1px", textTransform: "uppercase", marginBottom: 12 }}>
+                  Dimensi
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+                  {AXIS_OPTIONS.map((opt) => {
+                    const sel = current?.id === opt.id;
+                    const disabled = other?.id === opt.id;
+                    return (
+                      <div key={opt.id}
+                        onClick={() => {
+                          if (disabled) return;
+                          setCurrent(opt);
+                          setCurrentPlatform(null);
+                        }}
+                        style={{
+                          padding: "14px 16px", borderRadius: 12, cursor: disabled ? "not-allowed" : "pointer",
+                          border: `1.5px solid ${sel ? opt.color : "#1e2d3d"}`,
+                          background: sel ? `${opt.color}12` : "#080e18",
+                          opacity: disabled ? 0.25 : 1,
+                          transition: "all 0.2s",
+                          transform: sel ? "scale(1.03)" : "scale(1)",
+                        }}>
+                        <div style={{ fontSize: 22, marginBottom: 6 }}>{opt.icon}</div>
+                        <div style={{ fontWeight: 700, fontSize: 13, color: sel ? opt.color : "#94a3b8" }}>
+                          {opt.label}
+                        </div>
+                        <div style={{ fontSize: 11, color: "#475569", marginTop: 2 }}>{opt.description}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Platform picker */}
+              {current && (
+                <div style={{ animation: "fadeUp 0.3s ease" }}>
+                  <div style={{ fontSize: 11, color: "#475569", fontWeight: 600, letterSpacing: "1px", textTransform: "uppercase", marginBottom: 12 }}>
+                    Data Source — pilih platform
+                  </div>
+                  <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                    {current.platforms.map(pid => {
+                      const p = PLATFORMS[pid];
+                      const sel = currentPlatform === pid;
+                      return (
+                        <div key={pid}
+                          onClick={() => setCurrentPlatform(pid)}
+                          style={{
+                            padding: "14px 20px", borderRadius: 12, cursor: "pointer",
+                            border: `1.5px solid ${sel ? p.color : "#1e2d3d"}`,
+                            background: sel ? p.bg : "#080e18",
+                            display: "flex", alignItems: "center", gap: 10,
+                            transition: "all 0.2s",
+                            transform: sel ? "scale(1.04)" : "scale(1)",
+                            boxShadow: sel ? `0 0 20px ${p.color}25` : "none",
+                          }}>
+                          <span style={{ fontSize: 22 }}>{p.logo}</span>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 13, color: sel ? p.color : "#64748b" }}>
+                              {p.name}
+                            </div>
+                            <div style={{ ...MONO, fontSize: 9, color: "#334155", marginTop: 1 }}>
+                              {p.endpoint.split("/")[0]}
+                            </div>
+                          </div>
+                          {sel && (
+                            <div style={{
+                              marginLeft: 8, width: 8, height: 8, borderRadius: "50%",
+                              background: p.color, boxShadow: `0 0 8px ${p.color}`,
+                              animation: "ping 1.5s infinite",
+                            }} />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <NavBar
+                onBack={() => { setStep(step - 1); }}
+                onNext={() => {
+                  if (step === 3) runConnection();
+                  else setStep(3);
+                }}
+                nextLabel={step === 3 ? "⚡ Connect & Sync" : "Lanjut →"}
+                canNext={!!(current && currentPlatform)}
+              />
+            </div>
+          );
+        })()}
+
+        {/* ── STEP 4: Connection Terminal ── */}
+        {step === 4 && (
+          <div style={{ animation: "fadeUp 0.4s ease" }}>
+            <div style={{ marginBottom: 24 }}>
+              <div style={{ ...MONO, fontSize: 11, color: "#f59e0b", letterSpacing: "2px", marginBottom: 8 }}>
+                STEP 04 / CONNECTING
+              </div>
+              <h1 style={{ fontSize: 26, fontWeight: 800, color: "#f0f6ff" }}>
+                Establishing API Connections
+              </h1>
+            </div>
+
+            {/* Connection cards */}
+            <div style={{ display: "flex", gap: 16, marginBottom: 24 }}>
+              {[
+                { axis: "X", dim: axisX, pid: platformX, state: connState.x },
+                { axis: "Y", dim: axisY, pid: platformY, state: connState.y },
+              ].map(({ axis, dim, pid, state }) => {
+                const p = PLATFORMS[pid];
+                const stateColor = state === "done" ? "#4ade80" : state === "syncing" ? "#f59e0b" : state === "connecting" ? "#38bdf8" : "#334155";
+                const stateLabel = { idle: "Waiting", connecting: "Authenticating...", syncing: "Syncing data...", done: "Connected ✓" }[state];
+                return (
+                  <div key={axis} style={{
+                    flex: 1, padding: 20, borderRadius: 14,
+                    background: "#080e18",
+                    border: `1.5px solid ${state !== "idle" ? p.color + "60" : "#1e2d3d"}`,
+                    boxShadow: state === "done" ? `0 0 20px ${p.color}20` : "none",
+                    transition: "all 0.4s",
+                  }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontSize: 20 }}>{p?.logo}</span>
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: 13, color: state !== "idle" ? p.color : "#64748b" }}>
+                            {p?.name}
+                          </div>
+                          <div style={{ fontSize: 10, color: "#334155", ...MONO }}>Axis {axis} · {dim?.label}</div>
+                        </div>
+                      </div>
+                      <div style={{
+                        padding: "4px 10px", borderRadius: 20, fontSize: 10, fontWeight: 700,
+                        background: `${stateColor}20`, color: stateColor,
+                        border: `1px solid ${stateColor}40`,
+                        ...MONO,
+                        display: "flex", alignItems: "center", gap: 5,
+                      }}>
+                        {state !== "idle" && state !== "done" && (
+                          <div style={{ width: 6, height: 6, borderRadius: "50%", background: stateColor, animation: "blink 1s infinite" }} />
+                        )}
+                        {stateLabel}
+                      </div>
+                    </div>
+                    <div style={{ ...MONO, fontSize: 9, color: "#1e3a4a", padding: "6px 10px", background: "#040810", borderRadius: 6 }}>
+                      GET https://{p?.endpoint}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Log terminal */}
+            <div style={{
+              borderRadius: 14, overflow: "hidden",
+              border: "1px solid #0f2030",
+              background: "#040810",
+            }}>
+              <div style={{
+                padding: "8px 16px", background: "#060d1a",
+                borderBottom: "1px solid #0f2030",
+                display: "flex", alignItems: "center", gap: 8,
+              }}>
+                <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#ef4444" }} />
+                <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#f59e0b" }} />
+                <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#4ade80" }} />
+                <span style={{ ...MONO, fontSize: 10, color: "#334155", marginLeft: 8 }}>
+                  talentmatrix://integration-log
+                </span>
+                <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 4 }}>
+                  <div style={{ width: 6, height: 6, borderRadius: "50%", background: "#4ade80", animation: "blink 1s infinite" }} />
+                  <span style={{ ...MONO, fontSize: 9, color: "#4ade80" }}>LIVE</span>
+                </div>
+              </div>
+              <div ref={logRef} style={{
+                height: 260, overflowY: "auto", padding: "12px 16px",
+                display: "flex", flexDirection: "column", gap: 3,
+              }}>
+                {logs.map((l, i) => {
+                  if (l.type === "spacer") return <div key={i} style={{ height: 6 }} />;
+                  const colors = { sys: "#94a3b8", info: "#475569", success: "#4ade80", req: "#38bdf8", error: "#ef4444" };
+                  return (
+                    <div key={i} style={{
+                      ...MONO, fontSize: 11,
+                      color: colors[l.type] || "#475569",
+                      animation: "fadeUp 0.2s ease",
+                      lineHeight: 1.6,
+                    }}>
+                      {l.msg}
+                    </div>
+                  );
+                })}
+                {logs.length === 0 && (
+                  <div style={{ ...MONO, fontSize: 11, color: "#1e3a4a" }}>
+                    Initializing...
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── STEP 5: Nine-Box Matrix ── */}
+        {step === 5 && (
+          <div style={{ animation: "fadeUp 0.5s ease" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 28 }}>
+              <div>
+                <div style={{ ...MONO, fontSize: 11, color: "#4ade80", letterSpacing: "2px", marginBottom: 6 }}>
+                  LIVE · {mappedEmps.length} EMPLOYEES MAPPED
+                </div>
+                <h1 style={{ fontSize: 26, fontWeight: 800, color: "#f0f6ff", letterSpacing: "-0.5px" }}>
+                  {boxType}-Box Talent Matrix
+                </h1>
+                <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                  {[
+                    { dim: axisX, pid: platformX, axis: "X →" },
+                    { dim: axisY, pid: platformY, axis: "Y ↑" },
+                  ].map(({ dim, pid, axis }) => {
+                    const p = PLATFORMS[pid];
+                    return (
+                      <div key={axis} style={{
+                        display: "flex", alignItems: "center", gap: 6,
+                        padding: "4px 10px", borderRadius: 8,
+                        background: `${p.color}12`, border: `1px solid ${p.color}30`,
+                      }}>
+                        <span style={{ fontSize: 12 }}>{p.logo}</span>
+                        <span style={{ fontSize: 11, color: p.color, fontWeight: 600 }}>{p.name}</span>
+                        <span style={{ fontSize: 10, color: "#334155" }}>→ {dim.label} ({axis})</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <button onClick={() => { setStep(1); setBoxType(null); setAxisX(null); setAxisY(null); setPlatformX(null); setPlatformY(null); setEmployees([]); setConnState({ x: "idle", y: "idle" }); }}
+                style={{
+                  padding: "8px 16px", borderRadius: 8, border: "1px solid #1e2d3d",
+                  background: "transparent", color: "#475569", cursor: "pointer", fontSize: 12, ...T,
+                }}>
+                ↺ Reset
+              </button>
+            </div>
+
+            {/* Matrix */}
+            <div style={{ display: "flex", gap: 12, alignItems: "flex-end" }}>
+              {/* Y axis label */}
+              <div style={{
+                writingMode: "vertical-rl", transform: "rotate(180deg)",
+                color: axisY?.color, fontSize: 11, fontWeight: 700, letterSpacing: "1px",
+                paddingBottom: 28,
+              }}>
+                {axisY?.icon} {axisY?.label?.toUpperCase()} ↑
+              </div>
+
+              <div>
+                {Array.from({ length: divisions }).map((_, ri) => {
+                  const yi = divisions - 1 - ri;
+                  return (
+                    <div key={yi} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <div style={{
+                        width: 48, textAlign: "right",
+                        fontSize: 10, fontWeight: 600, color: "#334155",
+                      }}>
+                        {yLabels[yi]}
+                      </div>
+                      {Array.from({ length: divisions }).map((_, xi) => {
+                        const key = `${yi}-${xi}`;
+                        const meta = cellMeta[key] || {};
+                        const emps = cellEmps(xi, yi);
+                        const hov = hoveredCell === key;
+                        const cellSz = divisions === 2 ? 190 : 150;
+                        return (
+                          <div key={xi}
+                            onMouseEnter={() => setHoveredCell(key)}
+                            onMouseLeave={() => setHoveredCell(null)}
+                            style={{
+                              width: cellSz, height: cellSz,
+                              background: meta.bg || "#080e18",
+                              border: `1px solid ${hov ? meta.accent : "#1e2d3d"}`,
+                              borderRadius: 12, padding: 10,
+                              position: "relative",
+                              transition: "all 0.2s",
+                              transform: hov ? "scale(1.025)" : "scale(1)",
+                              boxShadow: hov ? `0 8px 30px ${meta.accent}20` : "none",
+                            }}>
+                            <div style={{
+                              fontSize: 8, fontWeight: 700, textTransform: "uppercase",
+                              letterSpacing: "0.8px", color: meta.accent, marginBottom: 8, opacity: 0.85,
+                            }}>
+                              {meta.label}
+                            </div>
+
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                              {emps.slice(0, 10).map((emp, i) => (
+                                <div key={i} onClick={() => setSelectedEmp(emp)}
+                                  title={emp.name}
+                                  style={{
+                                    width: 30, height: 30, borderRadius: "50%",
+                                    background: emp.color,
+                                    display: "flex", alignItems: "center", justifyContent: "center",
+                                    fontSize: 11, fontWeight: 800, color: "#060a10",
+                                    cursor: "pointer",
+                                    border: selectedEmp?.id === emp.id ? "2px solid #fff" : "2px solid transparent",
+                                    boxShadow: selectedEmp?.id === emp.id ? `0 0 10px ${emp.color}` : "none",
+                                    transition: "transform 0.1s, box-shadow 0.2s",
+                                    animation: `popIn 0.4s ease ${i * 0.04}s both`,
+                                  }}
+                                  onMouseEnter={e => e.currentTarget.style.transform = "scale(1.25)"}
+                                  onMouseLeave={e => e.currentTarget.style.transform = "scale(1)"}
+                                >
+                                  {(emp.name||"?")[0]}
+                                </div>
+                              ))}
+                              {emps.length > 10 && (
+                                <div style={{
+                                  width: 30, height: 30, borderRadius: "50%",
+                                  background: "#0f1923", border: "1px solid #1e2d3d",
+                                  display: "flex", alignItems: "center", justifyContent: "center",
+                                  fontSize: 9, color: "#475569", fontWeight: 700,
+                                }}>+{emps.length - 10}</div>
+                              )}
+                            </div>
+
+                            {emps.length > 0 && (
+                              <div style={{
+                                position: "absolute", top: 8, right: 8,
+                                background: `${meta.accent}25`, color: meta.accent,
+                                fontSize: 10, fontWeight: 800,
+                                padding: "1px 7px", borderRadius: 20,
+                                ...MONO,
+                              }}>{emps.length}</div>
+                            )}
+
+                            {emps.length === 0 && (
+                              <div style={{ fontSize: 11, color: "#1e2d3d", marginTop: 4 }}>—</div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+
+                {/* X labels */}
+                <div style={{ display: "flex", gap: 8, marginLeft: 56, marginTop: 8 }}>
+                  {xLabels.map(l => (
+                    <div key={l} style={{
+                      width: divisions === 2 ? 190 : 150, textAlign: "center",
+                      fontSize: 10, fontWeight: 600, color: "#334155",
+                    }}>{l}</div>
+                  ))}
+                </div>
+                <div style={{
+                  textAlign: "center", marginLeft: 56, marginTop: 6,
+                  color: axisX?.color, fontSize: 11, fontWeight: 700, letterSpacing: "1px",
+                }}>
+                  {axisX?.icon} {axisX?.label?.toUpperCase()} →
+                </div>
+              </div>
+            </div>
+
+            {/* Summary bar */}
+            <div style={{
+              marginTop: 24, display: "grid",
+              gridTemplateColumns: `repeat(${divisions * divisions}, 1fr)`, gap: 8,
+            }}>
+              {Array.from({ length: divisions }).reverse().map((_, ri) => {
+                const yi = divisions - 1 - ri;
+                return Array.from({ length: divisions }).map((_, xi) => {
+                  const key = `${yi}-${xi}`;
+                  const meta = cellMeta[key] || {};
+                  const count = cellEmps(xi, yi).length;
+                  const pct = mappedEmps.length ? Math.round(count / mappedEmps.length * 100) : 0;
+                  return (
+                    <div key={key} style={{
+                      padding: "10px 12px", borderRadius: 10,
+                      background: "#080e18", border: `1px solid ${meta.accent}25`,
+                    }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                        <span style={{ fontSize: 10, color: meta.accent, fontWeight: 600 }}>{meta.label}</span>
+                        <span style={{ fontSize: 18, fontWeight: 800, color: meta.accent, ...MONO }}>{count}</span>
+                      </div>
+                      <div style={{ height: 3, background: "#0f1923", borderRadius: 2, marginTop: 6 }}>
+                        <div style={{
+                          height: "100%", borderRadius: 2, width: `${pct}%`,
+                          background: meta.accent, transition: "width 1s ease",
+                        }} />
+                      </div>
+                      <div style={{ fontSize: 9, color: "#334155", marginTop: 3, ...MONO }}>{pct}% of total</div>
+                    </div>
+                  );
+                });
+              })}
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Employee Detail Modal */}
+      {selectedEmp && (
+        <div onClick={() => setSelectedEmp(null)} style={{
+          position: "fixed", inset: 0, background: "#000000cc",
+          display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200,
+          backdropFilter: "blur(4px)",
+        }}>
+          <div onClick={e => e.stopPropagation()} style={{
+            background: "#080e18", border: "1px solid #1e2d3d",
+            borderRadius: 18, padding: 28, width: 340,
+            animation: "popIn 0.3s ease",
+            ...T,
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20 }}>
+              <div style={{ display: "flex", gap: 12 }}>
+                <div style={{
+                  width: 48, height: 48, borderRadius: 14,
+                  background: selectedEmp.color,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  fontSize: 20, fontWeight: 800, color: "#060a10",
+                  boxShadow: `0 0 20px ${selectedEmp.color}50`,
+                }}>
+                  {(selectedEmp.name||"?")[0]}
+                </div>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: 16, color: "#f0f6ff" }}>{selectedEmp.name}</div>
+                  <div style={{ fontSize: 12, color: "#475569" }}>{selectedEmp.dept}</div>
+                </div>
+              </div>
+              <button onClick={() => setSelectedEmp(null)} style={{
+                background: "none", border: "none", color: "#475569",
+                cursor: "pointer", fontSize: 20, lineHeight: 1,
+              }}>×</button>
+            </div>
+
+            {/* Data sources */}
+            <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
+              {[
+                { pid: selectedEmp.sourceX, dim: axisX, val: selectedEmp[axisX?.id] },
+                { pid: selectedEmp.sourceY, dim: axisY, val: selectedEmp[axisY?.id] },
+              ].map(({ pid, dim, val }, i) => {
+                const p = PLATFORMS[pid];
+                return (
+                  <div key={i} style={{
+                    flex: 1, padding: "8px 10px", borderRadius: 10,
+                    background: p.bg, border: `1px solid ${p.color}30`,
+                  }}>
+                    <div style={{ fontSize: 10, color: "#334155", marginBottom: 2 }}>
+                      {p.logo} {p.name}
+                    </div>
+                    <div style={{ fontSize: 11, color: dim?.color, fontWeight: 700 }}>{dim?.label}</div>
+                    <div style={{ fontSize: 22, fontWeight: 800, color: p.color, ...MONO }}>{val}</div>
+                    <div style={{ height: 3, background: "#0f1923", borderRadius: 2, marginTop: 6 }}>
+                      <div style={{ height: "100%", borderRadius: 2, width: `${val}%`, background: p.color }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* All scores */}
+            <div style={{ borderTop: "1px solid #1e2d3d", paddingTop: 16 }}>
+              <div style={{ fontSize: 10, color: "#334155", fontWeight: 600, letterSpacing: "1px", marginBottom: 10 }}>
+                ALL SCORES
+              </div>
+              {AXIS_OPTIONS.map(opt => {
+                const val = selectedEmp[opt.id];
+                if (val === undefined) return null;
+                return (
+                  <div key={opt.id} style={{ marginBottom: 8 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
+                      <span style={{ fontSize: 11, color: "#64748b" }}>{opt.icon} {opt.label}</span>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: opt.color, ...MONO }}>{val}</span>
+                    </div>
+                    <div style={{ height: 3, background: "#0f1923", borderRadius: 2 }}>
+                      <div style={{ height: "100%", borderRadius: 2, width: `${val}%`, background: `${opt.color}80` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NavBar({ onBack, onNext, canNext, nextLabel = "Lanjut →", showBack = true }) {
+  return (
+    <div style={{
+      display: "flex", justifyContent: "space-between",
+      marginTop: 44, paddingTop: 24,
+      borderTop: "1px solid #0f1923",
+    }}>
+      {showBack ? (
+        <button onClick={onBack} style={{
+          padding: "12px 24px", borderRadius: 10,
+          border: "1px solid #1e2d3d",
+          background: "transparent", color: "#475569",
+          cursor: "pointer", fontSize: 14, fontWeight: 600,
+          fontFamily: "'Sora', sans-serif",
+        }}>← Kembali</button>
+      ) : <div />}
+      <button onClick={onNext} disabled={!canNext} style={{
+        padding: "12px 32px", borderRadius: 10, border: "none",
+        background: canNext
+          ? "linear-gradient(135deg, #0ea5e9, #6366f1)"
+          : "#0f1923",
+        color: canNext ? "#fff" : "#334155",
+        cursor: canNext ? "pointer" : "not-allowed",
+        fontSize: 14, fontWeight: 700,
+        fontFamily: "'Sora', sans-serif",
+        boxShadow: canNext ? "0 4px 20px #0ea5e940" : "none",
+        transition: "all 0.2s",
+      }}>
+        {nextLabel}
+      </button>
+    </div>
+  );
+}
